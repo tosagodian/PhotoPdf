@@ -1,0 +1,40 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:        # Actions 화면에서 직접 실행 가능
+
+permissions:
+  contents: write           # Releases에 APK를 올리기 위해 필요
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v4
+
+      - name: Java 17 설치
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 설치
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: APK 빌드
+        run: gradle assembleDebug
+
+      - name: APK 이름 바꾸기
+        run: mv app/build/outputs/apk/debug/app-debug.apk PhotoPdf.apk
+
+      - name: Releases에 APK 올리기
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: 사진PDF 빌드 ${{ github.run_number }}
+          files: PhotoPdf.apk
