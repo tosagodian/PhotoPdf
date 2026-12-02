@@ -58,9 +58,6 @@ fun ScannerScreen(activity: ComponentActivity) {
     var fileName by remember { mutableStateOf("") }
     var flattenOn by remember { mutableStateOf(true) }   // 곡면 보정 스위치
     var working by remember { mutableStateOf("") }       // 진행 상황 글자 ("" = 작업 없음)
-    var flatUri by remember { mutableStateOf<Uri?>(null) }       // 곡면 보정본 PDF
-    var originalUri by remember { mutableStateOf<Uri?>(null) }   // 보정 전 원본 PDF (되돌리기용)
-    var showOriginal by remember { mutableStateOf(false) }       // true = 지금 원본을 보는 중
 
     // 스캐너 설정
     val scanner = remember {
@@ -71,7 +68,7 @@ fun ScannerScreen(activity: ComponentActivity) {
                 .setPageLimit(50)                                            // 최대 페이지 수
                 .setResultFormats(
                     GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,  // 곡면 보정에 쓸 페이지 사진
-                    GmsDocumentScannerOptions.RESULT_FORMAT_PDF    // 원본 PDF (보정을 끌 때, 되돌릴 때 사용)
+                    GmsDocumentScannerOptions.RESULT_FORMAT_PDF    // 보정을 끌 때 쓰는 PDF
                 )
                 .build()
         )
@@ -86,13 +83,6 @@ fun ScannerScreen(activity: ComponentActivity) {
         val mlkitPdf = scan?.pdf
         val images = scan?.pages?.map { it.imageUri }.orEmpty()
         val name = "scan_${timestamp()}.pdf"
-
-        if (scan != null) {
-            // 새로 찍었으면 예전 되돌리기 정보는 지움
-            flatUri = null
-            originalUri = null
-            showOriginal = false
-        }
 
         if (!flattenOn || images.isEmpty()) {
             // 곡면 보정 끔: 스캐너가 만든 PDF를 그대로 사용
@@ -115,10 +105,7 @@ fun ScannerScreen(activity: ComponentActivity) {
                 working = ""
                 val file = made.getOrNull()
                 if (file != null) {
-                    flatUri = Uri.fromFile(file)
-                    originalUri = mlkitPdf?.uri      // 원본도 버리지 않고 보관
-                    showOriginal = false
-                    pdfUri = flatUri
+                    pdfUri = Uri.fromFile(file)
                     pageCount = images.size
                     fileName = name
                 } else {
@@ -199,47 +186,11 @@ fun ScannerScreen(activity: ComponentActivity) {
             }
 
             pdfUri?.let { uri ->
-                val canSwitch = flatUri != null && originalUri != null   // 보정본과 원본이 둘 다 있을 때만 바꾸기 가능
                 Spacer(Modifier.height(36.dp))
                 Text("✅ ${pageCount}페이지 PDF 완성", fontSize = 18.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(fileName, fontSize = 13.sp)
-                if (canSwitch) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (showOriginal) "지금: 원본 (보정 전)" else "지금: 곡면 보정본",
-                        fontSize = 14.sp
-                    )
-                }
                 Spacer(Modifier.height(16.dp))
-
-                // 열어 보기 · 원본/보정본 바꾸기
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val viewName = if (showOriginal) "original_$fileName" else fileName
-                            scope.launch { viewPdf(activity, uri, viewName) }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("👀 열어 보기") }
-
-                    if (canSwitch) {
-                        OutlinedButton(
-                            onClick = {
-                                showOriginal = !showOriginal
-                                pdfUri = if (showOriginal) originalUri else flatUri
-                                toast(activity, if (showOriginal) "원본으로 바꿨습니다" else "보정본으로 바꿨습니다")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(if (showOriginal) "📖 보정본으로" else "↩️ 원본으로") }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                // 저장 · 공유 (지금 표시된 쪽 PDF로)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -406,25 +357,6 @@ private suspend fun sharePdf(context: Context, src: Uri, name: String) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, "PDF 공유"))
-}
-
-// 지금 PDF를 휴대폰의 PDF 보기 앱으로 열기 (원본·보정본 비교용)
-private suspend fun viewPdf(context: Context, src: Uri, name: String) {
-    val file = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        File(dir, "view_$name").also { f ->
-            context.contentResolver.openInputStream(src)!!.use { input ->
-                f.outputStream().use { input.copyTo(it) }
-            }
-        }
-    }
-    val viewUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(viewUri, "application/pdf")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    runCatching { context.startActivity(intent) }
-        .onFailure { toast(context, "PDF를 열 앱이 없습니다. Google Drive 앱을 설치해 보세요") }
 }
 
 private fun timestamp(): String =
