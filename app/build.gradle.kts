@@ -12,8 +12,11 @@ android {
         applicationId = "com.example.photopdf"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        ndk {
+            abiFilters.add("arm64-v8a")   // 요즘 휴대폰(64비트)용만 넣어 앱 크기를 줄임
+        }
     }
 
     compileOptions {
@@ -36,4 +39,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")   // 곡면 보정 AI 실행기
 }
